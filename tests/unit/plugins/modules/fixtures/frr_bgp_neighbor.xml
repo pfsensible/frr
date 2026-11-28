@@ -1,0 +1,122 @@
+<pfsense>
+  <version>24.0</version>
+  <system><hostname>router</hostname></system>
+  <interfaces>
+    <wan><if>vtnet0</if><descr>Uplink</descr><enable></enable></wan>
+    <lan><if>vtnet1</if><descr>Inside</descr><enable></enable></lan>
+    <opt1><if>vtnet2</if><descr>Spare</descr></opt1>
+  </interfaces>
+  <openvpn>
+    <openvpn-server><vpnid>3</vpnid><description>Branch VPN</description></openvpn-server>
+    <openvpn-client><vpnid>1</vpnid><disable></disable></openvpn-client>
+  </openvpn>
+  <virtualip>
+    <vip><mode>carp</mode><interface>lan</interface><subnet>192.0.2.10</subnet><descr>Routing VIP</descr><uniqid>abc123</uniqid></vip>
+    <vip><mode>ipalias</mode><interface>lan</interface><subnet>2001:db8::10</subnet><descr>IPv6 alias</descr><uniqid>def456</uniqid></vip>
+    <vip><mode>proxyarp</mode><interface>wan</interface><subnet>198.51.100.12</subnet><descr>Proxy ARP</descr><uniqid>ghi789</uniqid></vip>
+  </virtualip>
+  <installedpackages>
+    <package><name>FRR</name><internal_name>frr</internal_name></package>
+    <frr>
+      <config>
+        <enable>on</enable>
+        <row><routevalue>203.0.113.0/24</routevalue><routetarget>bgp|192.0.2.253</routetarget></row>
+      </config>
+    </frr>
+    <frrglobalroutemaps>
+      <config><name>FROM-PEER</name><seq>10</seq></config>
+      <config><name>NEXT-HOP</name><seq>10</seq><nexthop_action>set</nexthop_action><nexthop_peer>192.0.2.252</nexthop_peer></config>
+      <config><name>NEXT-HOP</name><seq>20</seq><nexthop_action>match-peer</nexthop_action><nexthop_peer>192.0.2.252</nexthop_peer></config>
+    </frrglobalroutemaps>
+    <frrglobalacls>
+      <config><name>SOURCES</name><iptype>IPv4</iptype></config>
+    </frrglobalacls>
+    <frrglobalprefixes>
+      <config><iptype>IPv4</iptype><name>any</name><descr>accept all traffic</descr></config>
+      <config><iptype>IPv4</iptype><name>SITE-OUT</name><descr></descr></config>
+      <config><iptype>IPv6</iptype><name>SITE6-OUT</name><descr></descr></config>
+    </frrglobalprefixes>
+    <frrbgpaspaths>
+      <config><name>CUSTOMERS</name><descr>Customer AS paths</descr></config>
+    </frrbgpaspaths>
+    <frrbfdpeers>
+      <config><peer>192.0.2.250</peer><descr>BFD peer</descr></config>
+    </frrbfdpeers>
+    <frrbgpneighbors>
+      <config>
+        <peer>192.0.2.253</peer>
+        <descr>Tunnel 1</descr>
+        <peergroup>none</peergroup>
+        <password></password>
+        <password_type>none</password_type>
+        <shutdown></shutdown>
+        <shutdownmessage></shutdownmessage>
+        <shutdownautortt></shutdownautortt>
+        <shutdownautokeepalive></shutdownautokeepalive>
+        <asnum>64512</asnum>
+        <updatesource_type>ipv4</updatesource_type>
+        <updatesource>default</updatesource>
+        <bothaf></bothaf>
+        <defaultoriginate>no</defaultoriginate>
+        <defaultoriginateroutemap>none</defaultoriginateroutemap>
+        <sendcommunity>disabled</sendcommunity>
+        <nexthopself>disabled</nexthopself>
+        <softreconfigurationinbound></softreconfigurationinbound>
+        <timers_keepalive></timers_keepalive>
+        <timers_holdtime></timers_holdtime>
+        <timers_connect></timers_connect>
+        <distribute_in>none</distribute_in>
+        <distribute_out>none</distribute_out>
+        <prefixfilter_in>any</prefixfilter_in>
+        <prefixfilter_out>SITE-OUT</prefixfilter_out>
+        <aspathfilter_in>none</aspathfilter_in>
+        <aspathfilter_out>none</aspathfilter_out>
+        <routemap_in>none</routemap_in>
+        <routemap_out>none</routemap_out>
+        <unsuppressmap>none</unsuppressmap>
+        <bfdenable></bfdenable>
+        <bfd_check_control_plane_failure></bfd_check_control_plane_failure>
+        <bfd_peer></bfd_peer>
+        <grmode>default</grmode>
+        <weight></weight>
+        <passive></passive>
+        <addpathtxallpaths></addpathtxallpaths>
+        <addpathtxbestpathperas></addpathtxbestpathperas>
+        <advertisementinterval></advertisementinterval>
+        <allowasin>disabled</allowasin>
+        <asoverride></asoverride>
+        <attributeunchanged></attributeunchanged>
+        <attributeunchanged_aspath></attributeunchanged_aspath>
+        <attributeunchanged_med></attributeunchanged_med>
+        <attributeunchanged_nexthop></attributeunchanged_nexthop>
+        <capability></capability>
+        <capability_nexthop></capability_nexthop>
+        <capability_orf>disabled</capability_orf>
+        <dontcapabilitynegotiate></dontcapabilitynegotiate>
+        <overridecapability></overridecapability>
+        <ttlsecurityhops></ttlsecurityhops>
+        <disableconnectedcheck></disableconnectedcheck>
+        <ebgpmultihop></ebgpmultihop>
+        <enforcemultihop></enforcemultihop>
+        <localas_num></localas_num>
+        <localas_noprepend></localas_noprepend>
+        <localas_replaceas></localas_replaceas>
+        <maximumprefix_num></maximumprefix_num>
+        <maximumprefix_threshold></maximumprefix_threshold>
+        <maximumprefix_warnonly></maximumprefix_warnonly>
+        <maximumprefix_restart></maximumprefix_restart>
+        <maximumprefixout_num></maximumprefixout_num>
+        <removeprivateas></removeprivateas>
+        <removeprivateas_all></removeprivateas_all>
+        <removeprivateas_replace></removeprivateas_replace>
+        <routeclient_reflector></routeclient_reflector>
+        <routeclient_server></routeclient_server>
+        <solo></solo>
+      </config>
+      <config><peer>BRANCHES</peer><descr>Branch routers</descr><peergroup>none</peergroup><password>group-test-key</password><password_type>frr</password_type><asnum>64513</asnum></config>
+      <config><peer>192.0.2.252</peer><descr>Branch 1</descr><peergroup>BRANCHES</peergroup><password></password><password_type>none</password_type><asnum>64513</asnum></config>
+      <config><peer>2001:db8::1</peer><descr>IPv6 peer</descr><peergroup>none</peergroup><password_type>none</password_type><asnum>64514</asnum></config>
+    </frrbgpneighbors>
+  </installedpackages>
+  <revision><time>1</time><description>Fixture</description><username>admin</username></revision>
+</pfsense>
