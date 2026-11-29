@@ -183,8 +183,8 @@ def test_options_are_saved_as_the_page_saves_them(firewall):
         unsuppressmap="FROM-PEER",
         bfd_peer="192.0.2.250",
         grmode="helper",
-        weight=0,
-        advertisementinterval=0,
+        weight=100,
+        advertisementinterval=5,
         allowasin=3,
         capability_orf="both",
         ebgpmultihop=0,
@@ -204,7 +204,7 @@ def test_options_are_saved_as_the_page_saves_them(firewall):
     assert saved.findtext("updatesource") == "_vipdef456|2001:db8::10"
     assert saved.findtext("allowasin") == "3"
     assert saved.findtext("ebgpmultihop") == "0"
-    assert saved.findtext("weight") == "0"
+    assert saved.findtext("weight") == "100"
     assert not invoke(**args)["changed"]
     result = invoke(peer="2001:db8::2", solo=False, bfdenable=False, maximumprefix_restart="", maximumprefix_warnonly=True)
     assert result["changed"]
@@ -335,13 +335,17 @@ def test_check_mode(firewall):
         ({"peer": "-group"}, "peer must be"),
         ({"timers_keepalive": 10}, "must be set together"),
         ({"timers_holdtime": 30}, "must be set together"),
-        ({"timers_keepalive": 10, "timers_holdtime": 2}, "0 or between 3"),
+        ({"timers_keepalive": 10, "timers_holdtime": 2}, "timers_holdtime must be an integer between 3 and 65535"),
+        ({"timers_keepalive": 10, "timers_holdtime": 0}, "timers_holdtime must be an integer between 3 and 65535"),
         ({"timers_keepalive": 10, "timers_holdtime": 65536}, "timers_holdtime"),
+        ({"timers_keepalive": 0, "timers_holdtime": 30}, "timers_keepalive must be an integer between 1 and 65535"),
         ({"timers_keepalive": 65536, "timers_holdtime": 30}, "timers_keepalive"),
         ({"shutdownautortt": 0}, "shutdownautortt"),
         ({"shutdownautokeepalive": 256}, "shutdownautokeepalive"),
         ({"timers_connect": 0}, "timers_connect"),
+        ({"weight": 0}, "weight must be an integer between 1 and 65535"),
         ({"weight": 65536}, "weight"),
+        ({"advertisementinterval": 0}, "advertisementinterval must be an integer between 1 and 600"),
         ({"advertisementinterval": 601}, "advertisementinterval"),
         ({"ttlsecurityhops": 255}, "ttlsecurityhops"),
         ({"ebgpmultihop": 256}, "ebgpmultihop"),
@@ -363,6 +367,8 @@ def test_check_mode(firewall):
         ({"descr": "Tunnel\n2"}, "single line"),
         ({"shutdownmessage": "Down\r"}, "single line"),
         ({"password": "test\nkey", "password_type": "frr"}, "single line"),
+        ({"password": "test key", "password_type": "frr"}, "cannot contain spaces"),
+        ({"password": "test key", "password_type": "both-bidir"}, "cannot contain spaces"),
         ({"password": 'test"key', "password_type": "setkey"}, "double quote"),
         ({"password": 'test"key', "password_type": "both-bidir"}, "double quote"),
     ],
@@ -378,10 +384,26 @@ def test_combinations_checked_against_saved_values(firewall):
     reject(firewall, "must be set together", peer="192.0.2.253", timers_keepalive="")
     reject(firewall, "mutually exclusive", peer="192.0.2.253", ebgpmultihop=2)
     assert invoke(peer="192.0.2.253", timers_keepalive="", timers_holdtime="", ttlsecurityhops="", ebgpmultihop=2)["changed"]
-    # FRR reads the whole line, so a double quote is fine without setkey.
+    # FRR reads the password as one word, so a double quote is fine without setkey.
     assert invoke(peer="192.0.2.253", password='test"key', password_type="frr")["changed"]
     reject(firewall, "double quote", peer="192.0.2.253", password_type="setkey-bidir")
     reject(firewall, "asnum is required", peer="192.0.2.253", asnum="")
+    # setkey reads the password between double quotes, so a space is fine without FRR.
+    assert invoke(peer="192.0.2.253", password="test key", password_type="setkey")["changed"]
+    reject(firewall, "cannot contain spaces", peer="192.0.2.253", password_type="both")
+
+
+def test_saved_zero_timer_is_refused_with_its_pair(firewall):
+    # The page can save a timer of 0, which the package writes as no timers line or an incomplete one.
+    config = firewall[0]
+    tree = ET.parse(config)
+    saved = [item for item in tree.findall("installedpackages/frrbgpneighbors/config") if item.findtext("peer") == "192.0.2.253"][0]
+    saved.find("timers_keepalive").text = "10"
+    saved.find("timers_holdtime").text = "0"
+    tree.write(config)
+    assert invoke(peer="192.0.2.253", descr="Tunnel one")["changed"]
+    reject(firewall, "timers_holdtime must be an integer between 3 and 65535", peer="192.0.2.253", timers_keepalive="20")
+    assert invoke(peer="192.0.2.253", timers_keepalive="20", timers_holdtime="60")["changed"]
 
 
 def test_setkey_uses_the_peer_group_password(firewall):

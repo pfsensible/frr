@@ -54,6 +54,7 @@ options:
     description:
       - Password for the neighbor, used as O(password_type) selects. Use an empty string to remove it.
       - Omitting it keeps the saved password. The password is hidden in the commands and the diff.
+      - A password that FRR uses cannot contain spaces, since FRR reads it as one word.
       - A password that setkey uses cannot contain a double quote. A neighbor without a password uses the one of its
         peer group.
     type: str
@@ -145,11 +146,12 @@ options:
     type: bool
   timers_keepalive:
     description:
-      - Keepalive interval in seconds, from 0 to 65535. Set it with O(timers_holdtime), or clear both with empty strings.
+      - Keepalive interval in seconds, from 1 to 65535. Set it with O(timers_holdtime), or clear both with empty strings.
+      - The package does not write a timer set to 0, so C(0) is refused.
     type: str
   timers_holdtime:
     description:
-      - Hold time in seconds, 0 or from 3 to 65535. Set it with O(timers_keepalive).
+      - Hold time in seconds, from 3 to 65535. Set it with O(timers_keepalive).
     type: str
   timers_connect:
     description:
@@ -214,7 +216,8 @@ options:
       - disable
   weight:
     description:
-      - Default weight of the routes from the neighbor, from 0 to 65535. Use an empty string to clear it.
+      - Default weight of the routes from the neighbor, from 1 to 65535. Use an empty string for the FRR default of 0,
+        since the package does not write C(0).
     type: str
   passive:
     description:
@@ -230,7 +233,8 @@ options:
     type: bool
   advertisementinterval:
     description:
-      - Minimum interval in seconds between route updates, from 0 to 600. Use an empty string for the FRR default.
+      - Minimum interval in seconds between route updates, from 1 to 600. Use an empty string for the FRR default.
+        The package does not write C(0).
     type: str
   allowasin:
     description:
@@ -389,6 +393,8 @@ EXAMPLES = r"""
     peergroup: "{{ item.peergroup }}"
     password: "{{ item.password | default(omit) }}"
     password_type: "{{ item.password_type | default('none') }}"
+  loop_control:
+    label: "{{ item.peer }}"
   loop:
     - peer: BRANCHES
       peergroup: none
@@ -526,14 +532,16 @@ PAGE_DEFAULTS = dict(
     capability_orf="disabled",
 )
 
+# The package does not write a timer, weight or advertisement interval set to 0, so these ranges start at 1.
+# FRR refuses a hold time of 1 or 2.
 NEIGHBOR_RANGES = dict(
     shutdownautortt=(1, 65535),
     shutdownautokeepalive=(1, 255),
-    timers_keepalive=(0, 65535),
-    timers_holdtime=(0, 65535),
+    timers_keepalive=(1, 65535),
+    timers_holdtime=(3, 65535),
     timers_connect=(1, 65535),
-    weight=(0, 65535),
-    advertisementinterval=(0, 600),
+    weight=(1, 65535),
+    advertisementinterval=(1, 600),
     ttlsecurityhops=(1, 254),
     ebgpmultihop=(0, 255),
     localas_num=(1, 4294967295),
@@ -729,19 +737,23 @@ class PFSenseFrrBgpNeighborModule(FrrPasswordMixin, FrrApplyMixin, PFSenseModule
         if given("timers_keepalive", "timers_holdtime"):
             if is_set("timers_keepalive") != is_set("timers_holdtime"):
                 raise ValueError("timers_keepalive and timers_holdtime must be set together")
-            if is_set("timers_holdtime"):
-                integer(effective["timers_holdtime"], *NEIGHBOR_RANGES["timers_holdtime"], "timers_holdtime")
-                if int(effective["timers_holdtime"]) in (1, 2):
-                    raise ValueError("timers_holdtime must be 0 or between 3 and 65535")
+            # A saved value of 0 would make the package write an incomplete or no timers line.
+            for field in ("timers_keepalive", "timers_holdtime"):
+                if is_set(field):
+                    integer(effective[field], *NEIGHBOR_RANGES[field], field)
         if given("ttlsecurityhops", "ebgpmultihop") and is_set("ttlsecurityhops") and is_set("ebgpmultihop"):
             raise ValueError("ttlsecurityhops and ebgpmultihop are mutually exclusive")
         if given("maximumprefix_warnonly", "maximumprefix_restart") and is_set("maximumprefix_warnonly") and is_set("maximumprefix_restart"):
             raise ValueError("maximumprefix_warnonly and maximumprefix_restart are mutually exclusive")
 
     def _check_password(self, effective):
-        """Refuse a double quote in a password that setkey reads, since setkey reads it between double quotes."""
+        """Refuse a password that FRR or setkey cannot read as the package writes it."""
         if all(self.params.get(field) is None for field in ("password", "password_type", "peergroup")):
             return
+        # The package writes the password of a neighbor or peer group on the FRR command line, which reads one word.
+        if (effective.get("password_type") or "none").split("-")[0] in ("frr", "both") and re.search(r"\s", effective.get("password") or ""):
+            raise ValueError("A password used by FRR cannot contain spaces")
+        # setkey reads the password between double quotes.
         saved = {entry.findtext("peer"): self.pfsense.element_to_dict(entry) for entry in self.elements if entry is not self.target_elt}
         saved[effective["peer"]] = effective
         for values in saved.values():
