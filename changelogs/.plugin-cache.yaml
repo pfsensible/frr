@@ -18,6 +18,21 @@ plugins:
       name: pfsense_frr
       namespace: ''
       version_added: 0.1.0
+    pfsense_frr_bgp:
+      description: Manage pfSense FRR BGP settings
+      name: pfsense_frr_bgp
+      namespace: ''
+      version_added: 0.2.0
+    pfsense_frr_bgp_advanced:
+      description: Manage pfSense FRR BGP advanced settings
+      name: pfsense_frr_bgp_advanced
+      namespace: ''
+      version_added: 0.2.0
+    pfsense_frr_bgp_neighbor:
+      description: Manage pfSense FRR BGP neighbors and peer groups
+      name: pfsense_frr_bgp_neighbor
+      namespace: ''
+      version_added: 0.2.0
     pfsense_frr_ospf:
       description: Manage pfSense FRR IPv4 OSPF settings
       name: pfsense_frr_ospf
@@ -33,9 +48,14 @@ plugins:
       name: pfsense_frr_ospf_interface
       namespace: ''
       version_added: 0.1.0
+    pfsense_frr_prefix_list:
+      description: Manage pfSense FRR prefix lists
+      name: pfsense_frr_prefix_list
+      namespace: ''
+      version_added: 0.2.0
   netconf: {}
   shell: {}
   strategy: {}
   test: {}
   vars: {}
-version: 0.1.0
+version: 0.2.0

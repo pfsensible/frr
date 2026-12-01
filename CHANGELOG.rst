@@ -4,6 +4,17 @@ Pfsensible.frr Release Notes
 
 .. contents:: Topics
 
+v0.2.0
+======
+
+New Modules
+-----------
+
+- pfsensible.frr.pfsense_frr_bgp - Manage pfSense FRR BGP settings.
+- pfsensible.frr.pfsense_frr_bgp_advanced - Manage pfSense FRR BGP advanced settings.
+- pfsensible.frr.pfsense_frr_bgp_neighbor - Manage pfSense FRR BGP neighbors and peer groups.
+- pfsensible.frr.pfsense_frr_prefix_list - Manage pfSense FRR prefix lists.
+
 v0.1.0
 ======
 

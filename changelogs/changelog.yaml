@@ -21,3 +21,18 @@ releases:
       name: pfsense_frr_ospf_interface
       namespace: ''
     release_date: '2026-11-28'
+  0.2.0:
+    modules:
+    - description: Manage pfSense FRR BGP settings.
+      name: pfsense_frr_bgp
+      namespace: ''
+    - description: Manage pfSense FRR BGP advanced settings.
+      name: pfsense_frr_bgp_advanced
+      namespace: ''
+    - description: Manage pfSense FRR BGP neighbors and peer groups.
+      name: pfsense_frr_bgp_neighbor
+      namespace: ''
+    - description: Manage pfSense FRR prefix lists.
+      name: pfsense_frr_prefix_list
+      namespace: ''
+    release_date: '2026-12-01'
