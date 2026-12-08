@@ -1,0 +1,3 @@
+bugfixes:
+  - Preserve omitted FRR settings when updating existing objects.
+  - Allow OSPF areas to be updated by description without resupplying the area ID.

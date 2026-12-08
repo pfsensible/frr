@@ -214,24 +214,27 @@ class PFSenseFRROspfInterfaceModule(FrrPasswordMixin, FrrEntryModule):
         )
 
     def _add(self):
-        existing = self.pfsense.element_to_dict(self.target_elt) if self.target_elt is not None else {}
+        creating = self.target_elt is None
+        existing = {} if creating else self.pfsense.element_to_dict(self.target_elt)
         effective = dict(existing, **self.obj)
         try:
             check_fields(self.params, INTERFACE_RANGES)
-            interface = effective.get("interface", "lo0")
-            if "interface" in self.obj or self.target_elt is None:
-                interface = interface_id(self.pfsense, interface)
+            if creating or "interface" in self.obj:
+                interface = interface_id(self.pfsense, effective.get("interface", "lo0"))
+                if any(entry is not self.target_elt and entry.findtext("interface") == interface for entry in self.elements):
+                    raise ValueError("This OSPF interface is already configured under another description")
                 self.obj["interface"] = interface
-            if any(entry is not self.target_elt and entry.findtext("interface") == interface for entry in self.elements):
-                raise ValueError("This OSPF interface is already configured under another description")
-            area = effective.get("interfacearea", "")
-            if area:
-                area_id(area, "interfacearea")
-            elif not self.pfsense.root.findtext("installedpackages/frrospfd/config/defaultarea"):
-                raise ValueError("interfacearea is required when OSPF has no defaultarea")
-            if effective.get("minimalhello") and (effective.get("deadtimer") or effective.get("hellointervalinseconds")):
-                raise ValueError("minimalhello cannot be combined with deadtimer or hellointervalinseconds")
-            self._validate_password(effective)
+            if creating or "interfacearea" in self.obj:
+                area = effective.get("interfacearea", "")
+                if area:
+                    area_id(area, "interfacearea")
+                elif not self.pfsense.root.findtext("installedpackages/frrospfd/config/defaultarea"):
+                    raise ValueError("interfacearea is required when OSPF has no defaultarea")
+            if any(field in self.obj for field in ("minimalhello", "deadtimer", "hellointervalinseconds")):
+                if effective.get("minimalhello") and (effective.get("deadtimer") or effective.get("hellointervalinseconds")):
+                    raise ValueError("minimalhello cannot be combined with deadtimer or hellointervalinseconds")
+            if effective.get("authtype") != existing.get("authtype") or "password" in self.obj:
+                self._validate_password(effective)
         except ValueError as error:
             self.module.fail_json(msg=str(error))
         super()._add()

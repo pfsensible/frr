@@ -55,6 +55,10 @@ This package assumes that the FRR pfSense package has been installed.
 ```
 
 ## Modules
+
+When updating an existing object, omit any options whose saved values you want to keep. Use the explicit clearing
+values documented by each module to remove settings. Options that replace entire lists apply to the full list when supplied.
+
 The following modules are currently available:
 
 * [pfsense_frr](plugins/modules/pfsense_frr.py) manages FRR Global and Zebra settings, including route handling.
