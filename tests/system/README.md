@@ -29,8 +29,9 @@ already has FRR installed to skip package setup and keep the WAN isolated.
 
 When a package is selected, the runner allows outbound traffic on the VM's WAN.
 If the package is missing, the guest's configured repository must provide it and
-its dependencies for the image's release. The playbook refreshes the package
-catalogues before installing and retries while another process holds the lock.
+its dependencies for the image's release. The playbook forces a catalogue
+refresh before installing, allows the install command to refresh stale
+catalogues, and retries transient failures.
 
 ## Run locally
 
