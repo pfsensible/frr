@@ -217,6 +217,23 @@ def test_dynamic_gateway_target(firewall):
     reject(firewall, global_settings, "appropriate address family", **args)
 
 
+def test_global_update_keeps_omitted_password(firewall):
+    config, apply = firewall
+    tree = ET.parse(config)
+    settings = ET.SubElement(ET.SubElement(tree.find("installedpackages"), "frr"), "config")
+    ET.SubElement(settings, "password")
+    tree.write(config)
+
+    assert not invoke(global_settings)["changed"]
+    assert invoke(global_settings, logging=True)["changed"]
+    settings = section(firewall, "frr").find("config")
+    assert settings.findtext("logging") == "on"
+    assert settings.findtext("password") == ""
+    assert not invoke(global_settings, logging=True)["changed"]
+    apply.assert_called_once()
+    reject(firewall, global_settings, "management password is required", enable=True)
+
+
 def test_force_restart_and_check_mode(firewall):
     config, apply = firewall
     before = config.read_bytes()
@@ -454,6 +471,34 @@ def test_ospf_networks_and_redistribution(firewall):
     assert not invoke(ospf, networks=[])["changed"]
 
 
+def test_ospf_first_network_updates_only_supplied_fields(firewall):
+    config, apply = firewall
+    tree = ET.parse(config)
+    settings = ET.SubElement(ET.SubElement(tree.find("installedpackages"), "frrospfd"), "config")
+    first = ET.SubElement(settings, "row")
+    ET.SubElement(first, "routevalue").text = "192.0.2.42/24"
+    ET.SubElement(first, "routearea").text = "0.0.0.1"
+    ET.SubElement(first, "extra").text = "saved value"
+    later = ET.SubElement(settings, "row")
+    ET.SubElement(later, "routevalue").text = "198.51.100.0/24"
+    tree.write(config)
+
+    before = config.read_bytes()
+    assert not invoke(ospf)["changed"]
+    assert invoke(ospf, routearea0="0.0.0.2", _ansible_check_mode=True)["changed"]
+    assert config.read_bytes() == before
+    apply.assert_not_called()
+    assert invoke(ospf, routearea0="0.0.0.2")["changed"]
+    first, later = section(firewall, "frrospfd").findall("config/row")
+    assert first.findtext("routevalue") == "192.0.2.42/24"
+    assert first.findtext("routearea") == "0.0.0.2"
+    assert first.findtext("extra") == "saved value"
+    assert later.findtext("routevalue") == "198.51.100.0/24"
+    assert later.find("routearea") is None
+    assert not invoke(ospf, routearea0="0.0.0.2")["changed"]
+    apply.assert_called_once()
+
+
 @pytest.mark.parametrize(
     ("kwargs", "message"),
     [
@@ -501,9 +546,11 @@ def test_area_summaries_and_removal(firewall):
     assert rows[2].findtext("rangecost") == "20"
     assert not invoke(area, **args)["changed"]
     reject(firewall, area, "already configured", descr="Duplicate", area="0.0.0.12")
-    assert invoke(area, descr=descr, area="12", rangesum=[])["changed"]
+    assert not invoke(area, descr=descr)["changed"]
+    assert invoke(area, descr=descr, rangesum=[])["changed"]
     settings = section(firewall, "frrospfdareas").find("config")
     assert not settings.findall("row")
+    assert settings.findtext("area") == "12"
     assert settings.findtext("type") == "stub"
     assert invoke(area, descr=descr, state="absent", _ansible_check_mode=True)["changed"]
     assert section(firewall, "frrospfdareas").find("config") is not None
@@ -514,6 +561,7 @@ def test_area_summaries_and_removal(firewall):
 @pytest.mark.parametrize(
     ("kwargs", "message"),
     [
+        ({}, "area is required to create an OSPF area"),
         ({"area": ""}, "area must be"),
         ({"area": "2001:db8::1"}, "IPv4"),
         ({"area": "1", "defaultcost": -1}, "defaultcost"),
@@ -616,6 +664,27 @@ def test_loopback_openvpn_and_null_auth(firewall):
         descr="Disabled",
         interface="ovpnc1",
     )
+
+
+def test_interface_keeps_omitted_authentication_fields(firewall):
+    config, apply = firewall
+    tree = ET.parse(config)
+    settings = ET.SubElement(ET.SubElement(tree.find("installedpackages"), "frrospfdinterfaces"), "config")
+    for name, value in dict(descr="Loopback", interface="lo0", authtype="null").items():
+        ET.SubElement(settings, name).text = value
+    tree.write(config)
+
+    before = config.read_bytes()
+    assert not invoke(interface, descr="Loopback")["changed"]
+    assert config.read_bytes() == before
+    apply.assert_not_called()
+    assert invoke(interface, descr="Loopback", passive=True)["changed"]
+    saved = section(firewall, "frrospfdinterfaces").find("config")
+    assert saved.findtext("passive") == "on"
+    assert saved.findtext("authtype") == "null"
+    assert saved.find("password") is None
+    assert not invoke(interface, descr="Loopback", passive=True)["changed"]
+    apply.assert_called_once()
 
 
 @pytest.mark.parametrize(

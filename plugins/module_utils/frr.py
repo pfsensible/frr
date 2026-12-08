@@ -162,6 +162,17 @@ class FrrConfigModule(FrrApplyMixin, PFSenseModuleConfigBase):
             obj = dict(self.create_default, **obj)
         return obj
 
+    def _copy_and_update_target(self):
+        # Validation uses the effective configuration. Write only the fields
+        # that differ, so untouched XML does not round-trip through a dict.
+        obj = self.obj
+        before = self.pfsense.element_to_dict(self.target_elt)
+        self.obj = {name: value for name, value in obj.items() if name not in before or before[name] != value}
+        try:
+            return super()._copy_and_update_target()
+        finally:
+            self.obj = obj
+
 
 class FrrEntryModule(FrrApplyMixin, PFSenseModuleBase):
     """Find list entries by literal description, including descriptions with quotes."""

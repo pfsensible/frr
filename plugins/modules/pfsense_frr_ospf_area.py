@@ -41,7 +41,7 @@ options:
       - absent
   area:
     description:
-      - Area ID as a dotted IPv4 address or a decimal integer from 0 to 4294967295. Required when O(state=present).
+      - Area ID as a dotted IPv4 address or a decimal integer from 0 to 4294967295. Required when creating an area.
     type: str
   type:
     description:
@@ -203,9 +203,10 @@ class PFSenseFRROspfAreaModule(FrrEntryModule):
             return
         try:
             area = self.params["area"]
-            if not area:
-                raise ValueError("area must be an IPv4 address or an integer between 0 and 4294967295")
-            area_id(area, "area")
+            if area is not None:
+                if not area:
+                    raise ValueError("area must be an IPv4 address or an integer between 0 and 4294967295")
+                area_id(area, "area")
             if self.params.get("defaultcost") is not None:
                 integer(self.params["defaultcost"], 0, 16777215, "defaultcost")
             for field, section in (
@@ -245,25 +246,28 @@ class PFSenseFRROspfAreaModule(FrrEntryModule):
         return result
 
     def _add(self):
-        area = area_number(self.obj["area"])
-        for entry in self.elements:
-            if entry is self.target_elt:
-                continue
-            current = entry.findtext("area")
-            if current:
-                try:
-                    area_id(current, "area")
-                except ValueError:
+        if "area" not in self.obj:
+            if self.target_elt is None:
+                self.module.fail_json(msg="area is required to create an OSPF area")
+        else:
+            area = area_number(self.obj["area"])
+            for entry in self.elements:
+                if entry is self.target_elt:
                     continue
-                if area_number(current) == area:
-                    self.module.fail_json(msg="This OSPF area is already configured under another description")
+                current = entry.findtext("area")
+                if current:
+                    try:
+                        area_id(current, "area")
+                    except ValueError:
+                        continue
+                    if area_number(current) == area:
+                        self.module.fail_json(msg="This OSPF area is already configured under another description")
         super()._add()
 
 
 def main():
     module = AnsibleModule(
         argument_spec=FRR_OSPF_AREA_ARGUMENT_SPEC,
-        required_if=[("state", "present", ("area",))],
         supports_check_mode=True,
     )
     pfmodule = PFSenseFRROspfAreaModule(module)

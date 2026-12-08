@@ -370,23 +370,38 @@ class PFSenseFRROspfModule(FrrConfigModule):
         obj = super()._params_to_obj()
         try:
             self._validate_ospf(params)
+            changed_networks = []
             if params.get("networks") is not None:
-                obj["row"] = [self._network(row) for row in params["networks"]]
+                changed_networks = [self._network(row) for row in params["networks"]]
+                obj["row"] = changed_networks
             elif params.get("routevalue0") is not None or params.get("routearea0") is not None:
                 rows = xml_rows(obj)
                 first = rows[0].copy() if rows else {}
-                for field in ("routevalue", "routearea"):
-                    if params.get(f"{field}0") is not None:
-                        first[field] = params[f"{field}0"]
-                if not first.get("routevalue"):
-                    raise ValueError("routevalue0 requires an IPv4 CIDR. Use networks to remove networks")
-                obj["row"] = [self._network(first)] + rows[1:]
-            if not obj.get("defaultarea") and params.get("defaultarea") is not None:
-                configured = self.pfsense.root.findall("installedpackages/frrospfdinterfaces/config")
-                if any(entry.findtext("interface") and not entry.findtext("interfacearea") for entry in configured):
-                    raise ValueError("defaultarea is used by an OSPF interface")
-            if not obj.get("defaultarea") and any(row.get("routevalue") and not row.get("routearea") for row in xml_rows(obj)):
-                raise ValueError("Networks without a routearea require defaultarea")
+                routevalue = params.get("routevalue0")
+                routearea = params.get("routearea0")
+                if routevalue is not None:
+                    if not routevalue:
+                        raise ValueError("routevalue0 requires an IPv4 CIDR. Use networks to remove networks")
+                    first["routevalue"] = str(subnet(routevalue, "routevalue", version=4))
+                elif not first.get("routevalue"):
+                    raise ValueError("routearea0 requires an existing first network or routevalue0")
+                if routearea is not None:
+                    area_id(routearea, "routearea")
+                    first["routearea"] = routearea
+                elif not rows:
+                    first["routearea"] = ""
+                saved_rows = obj.get("row")
+                obj["row"] = [first] + (saved_rows[1:] if isinstance(saved_rows, list) else [])
+                changed_networks = [first]
+            if not obj.get("defaultarea"):
+                networks = changed_networks
+                if params.get("defaultarea") is not None:
+                    configured = self.pfsense.root.findall("installedpackages/frrospfdinterfaces/config")
+                    if any(entry.findtext("interface") and not entry.findtext("interfacearea") for entry in configured):
+                        raise ValueError("defaultarea is used by an OSPF interface")
+                    networks = xml_rows(obj)
+                if any(row.get("routevalue") and not row.get("routearea") for row in networks):
+                    raise ValueError("Networks without a routearea require defaultarea")
         except ValueError as error:
             self.module.fail_json(msg=str(error))
         return obj

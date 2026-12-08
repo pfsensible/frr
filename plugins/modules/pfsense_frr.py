@@ -208,8 +208,10 @@ class PFSenseFrrModule(FrrPasswordMixin, FrrConfigModule):
         params = self.params
         obj = super()._params_to_obj()
         try:
-            if not obj.get("password", "").strip() or obj["password"] == "0":
-                raise ValueError("A management password is required for FRR")
+            if not self.elements or params.get("enable") or params.get("password") is not None:
+                password = obj.get("password", "")
+                if not password.strip() or password == "0":
+                    raise ValueError("A management password is required for FRR")
             if params.get("password") is not None:
                 one_line(obj["password"], "password")
                 if "'" in obj["password"]:
@@ -233,7 +235,8 @@ class PFSenseFrrModule(FrrPasswordMixin, FrrConfigModule):
                     first["acceptfilter"] = "on"
                 else:
                     first.pop("acceptfilter", None)
-                obj["row"] = [first] + rows[1:]
+                saved_rows = obj["row"]
+                obj["row"] = [first] + (saved_rows[1:] if isinstance(saved_rows, list) else [])
         except ValueError as error:
             self.module.fail_json(msg=str(error))
         return obj
