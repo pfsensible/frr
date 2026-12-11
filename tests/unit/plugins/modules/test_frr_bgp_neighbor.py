@@ -282,6 +282,7 @@ def test_peer_groups(firewall):
         ("_vipabc123", "_vipabc123|192.0.2.10"),
         ("_vipabc123|192.0.2.10", "_vipabc123|192.0.2.10"),
         ("2001:db8::10", "_vipdef456|2001:db8::10"),
+        ("2001:0DB8:0:0::10", "_vipdef456|2001:db8::10"),
     ],
 )
 def test_update_source(firewall, value, stored):

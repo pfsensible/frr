@@ -98,6 +98,13 @@ def interface_id(pfsense, value):
     raise ValueError(f"Unknown FRR interface '{value}'")
 
 
+def peer_address(value):
+    try:
+        return ip_address(value)
+    except ValueError:
+        return None
+
+
 def route_target(pfsense, value, network, gateways):
     if value == "none":
         return value
@@ -109,15 +116,16 @@ def route_target(pfsense, value, network, gateways):
         if kind == "gw" and gateways.get(target) == protocol:
             return value
         if kind == "bgp":
-            try:
-                address = ip_address(target)
-            except ValueError:
-                pass
-            else:
-                if address.version == network.version and any(
-                    entry.findtext("peer") == target for entry in pfsense.root.findall("installedpackages/frrbgpneighbors/config")
-                ):
+            address = peer_address(target)
+            if address is not None and address.version == network.version:
+                peers = {entry.findtext("peer", "") for entry in pfsense.root.findall("installedpackages/frrbgpneighbors/config")}
+                if target in peers:
                     return value
+                matches = [peer for peer in peers if peer_address(peer) == address]
+                if len(matches) == 1:
+                    return f"bgp|{matches[0]}"
+                if matches:
+                    raise ValueError("routetarget matches multiple FRR BGP neighbors")
     raise ValueError("routetarget must be 'none' or select an existing interface, gateway, or BGP neighbor of the appropriate address family")
 
 
