@@ -418,7 +418,6 @@ commands:
 """
 
 import re
-from ipaddress import ip_address
 
 from ansible.module_utils.basic import AnsibleModule
 from ansible_collections.pfsensible.core.plugins.module_utils.module_base import (
@@ -432,6 +431,7 @@ from ansible_collections.pfsensible.frr.plugins.module_utils.frr import (
     configured_name,
     integer,
     one_line,
+    peer_address,
 )
 
 PASSWORD_TYPES = ["none", "both", "both-bidir", "frr", "setkey", "setkey-bidir"]
@@ -568,13 +568,6 @@ REFERENCES = dict(
 GROUP_NAME = re.compile(r"(?:(?:[a-z_0-9]|[a-z_0-9][a-z_0-9\-]*[a-z_0-9])\.)*(?:[a-z_0-9]|[a-z_0-9][a-z_0-9\-]*[a-z_0-9\.])", re.IGNORECASE)
 
 
-def peer_address(value):
-    try:
-        return ip_address(value)
-    except ValueError:
-        return None
-
-
 def same_peer(saved, peer):
     address = peer_address(peer)
     if address is not None:
@@ -687,7 +680,7 @@ class PFSenseFrrBgpNeighborModule(FrrPasswordMixin, FrrApplyMixin, PFSenseModule
             for vip in vips:
                 vipid = "_vip" + vip.findtext("uniqid")
                 key = dict(stored=f"{vipid}|{vip.findtext('subnet')}", uniqid=vipid).get(field) or vip.findtext(field)
-                if key == value:
+                if key == value or (field == "subnet" and peer_address(value) is not None and same_peer(key, value)):
                     matches.append(f"{vipid}|{vip.findtext('subnet')}")
             if len(matches) > 1:
                 raise ValueError("updatesource matches multiple virtual IPs")

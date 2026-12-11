@@ -217,6 +217,23 @@ def test_dynamic_gateway_target(firewall):
     reject(firewall, global_settings, "appropriate address family", **args)
 
 
+def test_ipv6_bgp_route_target_matches_saved_peer(firewall):
+    config, _apply = firewall
+    tree = ET.parse(config)
+    neighbors = tree.find("installedpackages/frrbgpneighbors")
+    ET.SubElement(ET.SubElement(neighbors, "config"), "peer").text = "2001:0DB8::1"
+    tree.write(config)
+    args = dict(password="initial-key", routes=[dict(routevalue="2001:db8:1::/64", routetarget="bgp|2001:db8::1")])
+    before = config.read_bytes()
+    assert invoke(global_settings, **args, _ansible_check_mode=True)["changed"]
+    assert config.read_bytes() == before
+    assert invoke(global_settings, **args)["changed"]
+    assert section(firewall, "frr").findtext("config/row/routetarget") == "bgp|2001:0DB8::1"
+    assert not invoke(global_settings, **args)["changed"]
+    args["routes"][0]["routevalue"] = "192.0.2.0/24"
+    reject(firewall, global_settings, "appropriate address family", **args)
+
+
 def test_global_update_keeps_omitted_password(firewall):
     config, apply = firewall
     tree = ET.parse(config)
