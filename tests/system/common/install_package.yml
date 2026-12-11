@@ -1,4 +1,10 @@
 ---
+# rc.packages can exit without registering the package before PHP-FPM starts.
+- name: Wait for pfSense package registration to be available
+  ansible.builtin.wait_for:
+    path: /var/run/php-fpm.pid
+    timeout: "{{ system_boot_timeout | default(600) }}"
+
 - name: Check whether the pfSense package is installed
   ansible.builtin.command:
     argv: [/usr/local/sbin/pkg-static, info, -e, "{{ system_package }}"]
@@ -40,3 +46,38 @@
       until: package_install.rc == 0
       retries: 3
       delay: 5
+
+- name: Ensure {{ system_package }} is registered in pfSense
+  ansible.builtin.command:
+    argv:
+      - "{{ ansible_python_interpreter }}"
+      - -c
+      - |
+        import subprocess
+        import sys
+        from pathlib import Path
+        from xml.etree import ElementTree
+
+        package = sys.argv[1]
+        metadata = Path("/usr/local/share") / package / "info.xml"
+        if not metadata.is_file():
+            sys.exit(f"{package} did not provide {metadata}")
+        name = ElementTree.parse(metadata).findtext("package/name")
+        if not name:
+            sys.exit(f"No pfSense package name in {metadata}")
+
+        def is_registered():
+            config = ElementTree.parse("/cf/conf/config.xml")
+            return any(entry.findtext("name") == name for entry in config.findall("installedpackages/package"))
+
+        if not is_registered():
+            subprocess.run(
+                ["/usr/local/bin/php", "-f", "/etc/rc.packages", package, "POST-INSTALL"],
+                check=True,
+            )
+            if not is_registered():
+                sys.exit(f"{package} post-install completed but {name} is missing from config.xml")
+            print(f"Registered pfSense package: {name}")
+      - "{{ system_package }}"
+  register: package_registration
+  changed_when: "'Registered pfSense package: ' in package_registration.stdout"
