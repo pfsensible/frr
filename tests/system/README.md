@@ -31,7 +31,8 @@ When a package is selected, the runner allows outbound traffic on the VM's WAN.
 If the package is missing, the guest's configured repository must provide it and
 its dependencies for the image's release. The playbook forces a catalogue
 refresh before installing, allows the install command to refresh stale
-catalogues, and retries transient failures.
+catalogues, and retries transient failures. It checks the package registration
+in `config.xml` and reruns the native post-install hook if registration is missing.
 
 ## Run locally
 
