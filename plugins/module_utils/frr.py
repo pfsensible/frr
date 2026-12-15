@@ -170,6 +170,12 @@ class FrrConfigModule(FrrApplyMixin, PFSenseModuleConfigBase):
             obj = dict(self.create_default, **obj)
         return obj
 
+    def _get_params_to_remove(self):
+        # A control is not a saved field: a false one must not remove a field
+        # of the same name that the page saved, such as the label of the
+        # "Force Service Restart" button.
+        return [name for name in super()._get_params_to_remove() if name not in self.module_controls]
+
     def _copy_and_update_target(self):
         # Validation uses the effective configuration. Write only the fields
         # that differ, so untouched XML does not round-trip through a dict.

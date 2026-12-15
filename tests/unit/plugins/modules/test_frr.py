@@ -269,6 +269,24 @@ def test_force_restart_and_check_mode(firewall):
     assert section(firewall, "frr").find("config/service_force_restart") is None
 
 
+def test_saved_force_restart_button_is_kept(firewall):
+    config, apply = firewall
+    tree = ET.parse(config)
+    settings = ET.SubElement(ET.SubElement(tree.find("installedpackages"), "frr"), "config")
+    ET.SubElement(settings, "password")
+    # The page saves the label of the button it was submitted with.
+    ET.SubElement(settings, "service_force_restart").text = "Force Service Restart"
+    tree.write(config)
+    before = config.read_bytes()
+
+    assert not invoke(global_settings)["changed"]
+    assert not invoke(global_settings, service_force_restart=False)["changed"]
+    assert config.read_bytes() == before
+    apply.assert_not_called()
+    assert invoke(global_settings, logging=True)["changed"]
+    assert section(firewall, "frr").findtext("config/service_force_restart") == "Force Service Restart"
+
+
 def bgp_rows(firewall):
     return [(row.findtext("distributeroutevalue"), row.findtext("distributeroutemap")) for row in section(firewall, "frrbgp").findall("config/row")]
 

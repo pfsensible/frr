@@ -1,0 +1,2 @@
+bugfixes:
+  - pfsense_frr - keep the ``service_force_restart`` field that the Global Settings page saves, instead of removing it on each update and reporting a change.
