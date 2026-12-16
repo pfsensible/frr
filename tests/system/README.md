@@ -19,6 +19,10 @@ reads the run's generated SSH public key from the seed CD. Shut down the guest
 and export a self-contained qcow2 image. Use synthetic configuration and keep
 production credentials out of the image.
 
+The suite exercises local `config.xml`. If Nexus is installed, the playbook
+stops it and disables its startup inside the disposable overlay, then verifies
+that Nexus is no longer serving the configuration.
+
 ## Package selection
 
 The runner reads the collection name from `galaxy.yml` and defaults to
@@ -45,7 +49,10 @@ python3 tests/system/run.py --image /path/to/pfsense-ci.qcow2
 ```
 
 The runner boots a temporary overlay and writes logs to `tests/output/system`.
-For another run, use `--output` to select a new or empty directory.
+Use a new or empty `--output` directory for each image. Pass
+`--expected-version` with the guest's exact `/etc/version` value to check the
+image, for example `--expected-version 26.10-BETA`. Use a distinct `--ssh-port`
+for each concurrent run.
 
 If your tests use `pfsensible.core`, install it with
 `ansible-galaxy collection install 'pfsensible.core:>=0.7.2'` or set
@@ -54,9 +61,33 @@ tree. The runner searches the checkout under test first.
 
 ## Run in GitHub Actions
 
-Set the repository Actions variables `PFSENSE_VM_IMAGE_URL` to an HTTPS URL
-and `PFSENSE_VM_IMAGE_SHA256` to the SHA-256 of the downloaded file. The download
-may be an uncompressed qcow2 image or one compressed with gzip or xz. The job
-skips when the URL is unset and uploads its logs as `pfsense-system-evidence`.
+Set the repository Actions variable `PFSENSE_VM_MATRIX` to a nonempty JSON array
+with one entry per prepared image. For example, replace the URLs and checksum
+placeholders below with your own.
+
+```json
+[
+  {
+    "version": "2.9.1-RELEASE",
+    "url": "https://images.example.org/pfsense-2.9.1.qcow2.xz",
+    "sha256": "<SHA-256 of the downloaded 2.9.1 image>"
+  },
+  {
+    "version": "26.10-BETA",
+    "url": "https://images.example.org/pfsense-26.10-beta.qcow2.xz",
+    "sha256": "<SHA-256 of the downloaded 26.10 beta image>"
+  }
+]
+```
+
+Use the exact value from `/etc/version`, including the suffix, and give each
+entry a unique version. Each job verifies the booted guest version and uploads
+`pfsense-system-evidence-<version>`. A failure leaves the other jobs running.
+
+For a single image, leave `PFSENSE_VM_MATRIX` unset and set the repository
+Actions variables `PFSENSE_VM_IMAGE_URL` and `PFSENSE_VM_IMAGE_SHA256`. The job
+skips when both the matrix and single-image URL are unset. Each URL must use
+HTTPS and each SHA-256 must be for the downloaded file, before decompression.
+Downloads can be uncompressed qcow2 images or compressed with gzip or xz.
 Set the optional `PFSENSE_PACKAGE` Actions variable to override the inferred
 package name.
