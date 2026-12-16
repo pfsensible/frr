@@ -6,6 +6,9 @@
     - name: Wait for appliance startup to finish
       ansible.builtin.import_tasks: common/wait_ready.yml
 
+    - name: Use local XML configuration on the disposable appliance
+      ansible.builtin.import_tasks: common/local_config.yml
+
     - name: Verify Ansible can execute a module on the appliance
       ansible.builtin.ping:
 
